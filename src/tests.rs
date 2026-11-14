@@ -45,10 +45,10 @@ fn msg_prcss_test() {
     let mut param_array = [""; 14];
     param_array[0] = "gotospace";
     let irc_msg = IRCMessage {
-        prefix: None,
+        prefix: "",
         command: "COMMAND_THAT_I_MADE_UP",
-        params: Some(param_array),
-        trailing: Some(":i am a fucking astronaut"),
+        params: param_array,
+        trailing: ":i am a fucking astronaut",
     };
     assert_eq!(
         irc_msg,
@@ -57,10 +57,10 @@ fn msg_prcss_test() {
     let chinese_salt = "NICK Zero\r\n";
     param_array[0] = "Zero";
     let irc_msg = IRCMessage {
-        prefix: None,
+        prefix: "",
         command: "NICK",
-        params: Some(param_array),
-        trailing: None,
+        params: param_array,
+        trailing: "",
     };
     assert_eq!(
         irc_msg,
@@ -69,11 +69,32 @@ fn msg_prcss_test() {
     let chinese_salt = ":Zero!theintoner@castellum NICK the_greatest_intoner_of_all\r\n";
     param_array[0] = "the_greatest_intoner_of_all";
     let irc_msg = IRCMessage {
-        prefix: Some(":Zero!theintoner@castellum"),
+        prefix: ":Zero!theintoner@castellum",
         command: "NICK",
-        params: Some(param_array),
-        trailing: None,
+        params: param_array,
+        trailing: "",
     };
+    assert_eq!(
+        irc_msg,
+        whatitmean(chinese_salt).expect("Returned error from an acceptable state")
+    );
+}
+
+#[test]
+#[should_panic]
+fn msg_prcss_test2() {
+    use message::*;
+    let chinese_salt = ":Zero!theintoner@castellum NICK the_greatest_intoner_of_all \r\n";
+    let mut param_array = [""; 14];
+    param_array[0] = "the_greatest_intoner_of_all";
+
+    let irc_msg = IRCMessage {
+        prefix: ":Zero!theintoner@castellum",
+        command: "NICK",
+        params: param_array,
+        trailing: "",
+    };
+
     assert_eq!(
         irc_msg,
         whatitmean(chinese_salt).expect("Returned error from an acceptable state")
