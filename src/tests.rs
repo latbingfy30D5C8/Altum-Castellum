@@ -81,7 +81,6 @@ fn msg_prcss_test() {
 }
 
 #[test]
-#[should_panic]
 fn msg_prcss_test2() {
     use message::*;
     let chinese_salt = ":Zero!theintoner@castellum NICK the_greatest_intoner_of_all \r\n";

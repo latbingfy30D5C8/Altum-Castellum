@@ -10,8 +10,10 @@ use std::{
     net::TcpListener,
 };
 
+const BINDING_ADDR: &str = "127.0.0.1:9050"; // change it if you want. this is the port that server listens from the onion service router. You can also, probably, change this to your publicly accesable ip.
+const SERVER_MASK: &str = "castellum"; // @castellum // remember that even if it's called a mask it is not masking anything instead of just being a name. the altum castellum works at the back of an onion address, so i can't and i don't see a reason for any kind of masking.
+
 const MAX_SERIAL_ERRS: u32 = 10;
-const BINDING_ADDR: &str = "127.0.0.1:9050"; // change it if you want
 
 impl ACServer {
     pub fn new() -> Result<ACServer> {
@@ -36,7 +38,6 @@ impl ACServer {
         loop {
             for (cli_id, cli) in &mut self.conns.clis {
                 // It’s not that i didn’t think about while let ... clis.keys() kind of loop would be more compact
-                let connection_registration = false;
                 match self.listener.accept() {
                     Err(b) if b.kind() == ErrorKind::WouldBlock => {
                         err_limiting = 0;
@@ -49,7 +50,7 @@ impl ACServer {
                     Err(e) => {
                         let _ = logit2(e, &mut logit_handle);
                         err_limiting += 1;
-                        if err_limiting >= 10 {
+                        if err_limiting >= MAX_SERIAL_ERRS {
                             return Err(Error::other(format!(
                                 "Tcp accept calls failed one after another {MAX_SERIAL_ERRS} times"
                             ))
@@ -58,12 +59,11 @@ impl ACServer {
                     }
                 }
 
-                let mut fully_read = false;
                 match cli.tcp.read_line(&mut cli.msg_buffer) {
                     Ok(n) => {
                         // as the docs stated, Ok(0) is EoF and EoF is not \n
                         if n != 0 {
-                            fully_read = true;
+                            sendings.push((*cli_id, std::mem::take(&mut cli.msg_buffer))); // taken msg_buffer is not gonna dropped
                         }
                     }
                     Err(e) => {
@@ -72,30 +72,48 @@ impl ACServer {
                         }
                     }
                 }
-                if fully_read {
-                    sendings.push((*cli_id, std::mem::take(&mut cli.msg_buffer))); // taken msg_buffer is not gonna dropped
-                }
             }
             while let Some((cli_id, mut message)) = sendings.pop() {
                 // amount of indentations killing me
                 match whatitmean(&message) {
                     Ok(m) => {
                         if "PRIVMSG".eq_ignore_ascii_case(m.command) {
+                            let msg_target = m.params[0];
                             if m.param_contains_wildcard_or_host() {
-                                // reply that masks are not implemented
+                                // masks are not implemented yet
                             } else {
-                                if let [Some(sender), Some(receiver)] =
-                                    self.get_cli_disjoint_mut(&cli_id, m.params[0])
-                                {
-                                    if let Err(e) = write!(
-                                        receiver.tcp.get_mut(),
-                                        ":{}!{}@castellum PRIVMSG {} :{}\r\n",
-                                        sender.nickname,
-                                        sender.username,
-                                        m.params[0],
-                                        m.trailing,
-                                    ) {
-                                        debug_assert!(logit2(e, &mut logit_handle).is_ok());
+                                if let Some(cli2id) = self.conns.nick_id.get(msg_target) {
+                                    if cli_id != *cli2id {
+                                        let [sender, receiver] = self
+                                            .conns
+                                            .clis
+                                            .get_disjoint_mut([&cli_id, cli2id])
+                                            .map(|c| c.unwrap());
+                                        if let Err(e) = write!(
+                                            receiver.tcp.get_mut(),
+                                            ":{}!{}@{} PRIVMSG {} :{}\r\n",
+                                            sender.nickname,
+                                            sender.username,
+                                            SERVER_MASK,
+                                            msg_target,
+                                            m.trailing,
+                                        ) {
+                                            debug_assert!(logit2(e, &mut logit_handle).is_ok());
+                                        }
+                                    } else {
+                                        let why_are_u_sending_a_message_to_yourself =
+                                            self.conns.clis.get_mut(&cli_id).unwrap();
+                                        if let Err(e) = write!(
+                                            why_are_u_sending_a_message_to_yourself.tcp.get_mut(),
+                                            ":{}!{}@{} PRIVMSG {} :{}\r\n",
+                                            why_are_u_sending_a_message_to_yourself.nickname,
+                                            why_are_u_sending_a_message_to_yourself.username,
+                                            SERVER_MASK,
+                                            msg_target,
+                                            m.trailing,
+                                        ) {
+                                            debug_assert!(logit2(e, &mut logit_handle).is_ok());
+                                        }
                                     }
                                 }
                             }
@@ -142,11 +160,11 @@ impl ACServer {
         }
         None
     }
-    fn get_cli_disjoint_mut(&mut self, cli1: &usize, cli2: &str) -> [Option<&mut CliData>; 2] {
-        if let Some(cli2id) = self.conns.nick_id.get(cli2) {
-            return self.conns.clis.get_disjoint_mut([cli1, cli2id]);
+    fn get_cli(&self, nick: &str) -> Option<&CliData> {
+        if let Some(i) = self.conns.nick_id.get(nick) {
+            return self.conns.clis.get(i);
         }
-        return [None, None];
+        None
     }
 }
 
