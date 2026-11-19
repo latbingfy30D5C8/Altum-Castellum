@@ -27,24 +27,34 @@ impl ACServer {
             rooms: room_list,
         })
     }
+
     pub fn run(&mut self) -> Result<()> {
         // accept connections - get message - process message - send messages
-        // accept connections: iterate on conns, store fds and quits, process them after conns ends THEN you can create new iter
         let mut logit_handle = None;
         let mut err_limiting: u32 = 0; // only for accept calls
-        let mut new_connections: Vec<TcpStream> = Vec::new();
         let mut quits: Vec<Id> = Vec::new();
         let mut sendings: Vec<(Id, String)> = Vec::new();
         loop {
-            for (cli_id, cli) in &mut self.conns.clis {
-                // It’s not that i didn’t think about while let ... clis.keys() kind of loop would be more compact
+            if self.conns.is_empty() {
+                /* self.conns(CliData {
+                    tcp: BufReader::new(self.accept_blocking(&mut logit_handle)?),
+                    nickname: String::new(),
+                    username: String::new(),
+                    realname: String::new(),
+                    msg_buffer: String::new(),
+                    modes: Vec::new(),
+                    is_registered: false,
+                }); */
+            }
+            let len = self.conns.clis.len() + self.conns.unreg_clis.len();
+            for _ in 0..len {
                 match self.listener.accept() {
                     Err(b) if b.kind() == ErrorKind::WouldBlock => {
                         err_limiting = 0;
                     }
                     Ok((stream, _)) => {
                         stream.set_nonblocking(true)?;
-                        new_connections.push(stream);
+                        self.conns.add_unreg(stream);
                         err_limiting = 0;
                     }
                     Err(e) => {
@@ -58,7 +68,9 @@ impl ACServer {
                         }
                     }
                 }
+            }
 
+            for (cli_id, cli) in &mut self.conns.clis {
                 match cli.tcp.read_line(&mut cli.msg_buffer) {
                     Ok(n) => {
                         // as the docs stated, Ok(0) is EoF and EoF is not \n
@@ -73,8 +85,41 @@ impl ACServer {
                     }
                 }
             }
+            for (cli_id, cli) in &mut self.conns.unreg_clis {
+                match cli.tcp.read_line(&mut cli.msg_buffer) {
+                    Ok(n) => {
+                        if n == 0 {
+                            continue;
+                        }
+                        match whatitmean(&cli.msg_buffer) {
+                            Ok(m) => {
+                                if "NICK".eq_ignore_ascii_case(m.command) {
+                                    cli.nickname = m.params[0].to_string();
+                                } else if !cli.nickname.is_empty()
+                                    && "USER".eq_ignore_ascii_case(m.command)
+                                {
+                                }
+                            }
+                            Err(MonosodiumGlutamate::Bullshit) => { /*silently ignored*/ }
+                            Err(MonosodiumGlutamate::ExpectedCRLF) => {
+                                let s = logit2(
+                                    "Possible Bug: expected crlf, whereas message is fully_read",
+                                    &mut logit_handle,
+                                );
+                                debug_assert!(s.is_ok(), "shit... {:?}", s);
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        if e.kind() != ErrorKind::WouldBlock {
+                            let _ = logit2(e, &mut logit_handle);
+                        }
+                    }
+                }
+            }
+
             while let Some((cli_id, mut message)) = sendings.pop() {
-                // amount of indentations killing me
+                // amount of indentations are killing me
                 match whatitmean(&message) {
                     Ok(m) => {
                         if "PRIVMSG".eq_ignore_ascii_case(m.command) {
@@ -132,9 +177,7 @@ impl ACServer {
                 message.clear();
                 self.conns.clis.get_mut(&cli_id).unwrap().msg_buffer = message;
             }
-            if self.conns.is_empty() {
-                new_connections.push(self.accept_blocking(&mut logit_handle)?);
-            }
+            let mut i = 0;
             // process connection registratons and quits here
         }
     }
@@ -173,6 +216,7 @@ pub(super) struct ConnList {
     clis: HashMap<Id, CliData>,
     nick_id: HashMap<String, Id>,
     id_c: usize, // id_counter for creating new id
+    unreg_clis: HashMap<Id, CliData>,
 }
 impl ConnList {
     fn new() -> ConnList {
@@ -180,12 +224,37 @@ impl ConnList {
             clis: HashMap::new(),
             nick_id: HashMap::new(),
             id_c: 0,
+            unreg_clis: HashMap::new(),
         }
     }
     fn add(&mut self, nick: String, client: CliData) {
         let id = self.new_id();
         self.clis.insert(id, client);
         self.nick_id.insert(nick, id);
+    }
+    fn add_unreg(&mut self, tcp: TcpStream) {
+        let id = self.new_id();
+        self.unreg_clis.insert(
+            id,
+            CliData {
+                tcp: BufReader::with_capacity(512, tcp),
+                nickname: String::new(),
+                username: String::new(),
+                realname: String::new(),
+                msg_buffer: String::new(),
+                modes: Vec::new(),
+                is_registered: false,
+            },
+        );
+    }
+    fn register(&mut self, id: &Id) -> bool {
+        if let Some(entrant) = self.unreg_clis.get(id) {
+            if !entrant.nickname.is_empty()
+                && !entrant.username.is_empty()
+                && !entrant.realname.is_empty()
+            {}
+        }
+        false
     }
     fn new_id(&mut self) -> usize {
         let returning_id = self.id_c;
@@ -196,14 +265,42 @@ impl ConnList {
         self.clis.is_empty()
     }
 }
-struct CliData {
+
+pub struct CliData {
     tcp: BufReader<TcpStream>,
     nickname: String,
     username: String,
     realname: String, // i never liked the concept of realname, but i won't bother with going against specifications
     msg_buffer: String,
+    modes: Vec<char>,
+    is_registered: bool, // connection registration
 }
+impl<'a> IntoIterator for &'a mut ConnList {
+    type Item = (&'a usize, &'a mut CliData);
+    type IntoIter = IterMut<'a>;
 
+    fn into_iter(self) -> Self::IntoIter {
+        IterMut {
+            regs: self.clis.iter_mut(),
+            unregs: self.unreg_clis.iter_mut(),
+        }
+    }
+}
+pub struct IterMut<'a> {
+    regs: std::collections::hash_map::IterMut<'a, usize, CliData>, // registered ones
+    unregs: std::collections::hash_map::IterMut<'a, usize, CliData>, // unregistered ones
+}
+impl<'a> Iterator for IterMut<'a> {
+    type Item = (&'a usize, &'a mut CliData);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let val = self.regs.next();
+        if let None = val {
+            return self.unregs.next();
+        }
+        val
+    }
+}
 pub(super) struct RoomList {
     rooms: HashMap<String, Room>,
 }
@@ -225,4 +322,9 @@ impl RoomList {
 struct Room {
     people: HashMap<Id, HashSet<char>>, // id and modes
     modes: HashSet<char>,
+}
+
+enum ConnRegistration {
+    Success,
+    NickInUse,
 }

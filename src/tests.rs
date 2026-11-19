@@ -83,7 +83,7 @@ fn msg_prcss_test() {
 #[test]
 fn msg_prcss_test2() {
     use message::*;
-    let chinese_salt = ":Zero!theintoner@castellum NICK the_greatest_intoner_of_all \r\n";
+    let chinese_salt = ":Zero!theintoner@castellum NICK the_greatest_intoner_of_all \r\n"; // supposing there must be no gap between a parameter and CRLF. should be fixed
     let mut param_array = [""; 14];
     param_array[0] = "the_greatest_intoner_of_all";
 
