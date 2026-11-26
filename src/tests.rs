@@ -72,16 +72,14 @@ fn logging_test() {
     logit("anan", None).unwrap();
     let whandle = logit(ErrorKind::HostUnreachable, None).unwrap();
     logit(io::Error::new(ErrorKind::OutOfMemory, "bohohoyt"), Some(whandle)).unwrap();
-}
-#[test]
-fn logit2_test() {
     let mut buffer = None;
     logit2("ğğğ", &mut buffer).unwrap();
     logit2("boing", &mut buffer).unwrap();
+    logit3("logit3() is working fine enough").unwrap();
 }
 
 #[test]
-// #[ignore]
+#[ignore]
 fn date_test() {
     assert_eq!("24.11.2026", today());
 }

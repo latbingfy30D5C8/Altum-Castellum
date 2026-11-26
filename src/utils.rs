@@ -54,6 +54,12 @@ pub fn logit2(msg: impl Debug, handle: &mut Option<BufWriter<File>>) -> io::Resu
         }
     }
 }
+// i believed existence of BufWriter will be more efficent. but here it is i am leaving this function for simplicity, whatever
+pub fn logit3(msg: impl Debug) -> io::Result<()>{
+    let mut fileus = File::options().append(true).create(true).open("log")?;
+    writeln!(fileus, "{:?}", msg)?;
+    return Ok(());
+}
 // actually a trait version of logit can be more comfortable
 
 pub fn today() -> String {
