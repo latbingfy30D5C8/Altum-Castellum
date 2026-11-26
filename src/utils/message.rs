@@ -27,7 +27,7 @@ pub fn whatitmean(msg: &str) -> Result<IRCMessage<'_>, MonosodiumGlutamate> {
     loop {
         if message.starts_with(':') {
             if message.ends_with("\r\n") {
-                refined_and_rich_in_iode_salt.trailing = message.trim_end();
+                refined_and_rich_in_iode_salt.trailing = message[1..].trim_end();
                 return Ok(refined_and_rich_in_iode_salt);
             } else {
                 return Err(MonosodiumGlutamate::ExpectedCRLF);
@@ -77,10 +77,7 @@ impl IRCMessage<'_> {
         for x in self.params {
             if x.contains('?') | x.contains('*') {
                 return true;
-            } else if self.command.eq_ignore_ascii_case("PRIVMSG")
-                | self.command.eq_ignore_ascii_case("NOTICE")
-                && x.contains('#') | x.contains('$')
-            {
+            } else if self.command.eq_ignore_ascii_case("PRIVMSG") | self.command.eq_ignore_ascii_case("NOTICE") && x.contains('#') | x.contains('$') {
                 return true;
             }
             if x.is_empty() {
@@ -88,6 +85,34 @@ impl IRCMessage<'_> {
             }
         }
         false
+    }
+    // needs revision, also big o is sad btw
+    // actually max. nickname length is specified as 9 characters, but i am going to ignore it 'cause it's boring
+    // Especially designed for ERR_ERRONEUSNICKNAME check. Do not forget that checks are in utf-8 not ascii, meaning, a nickname like: الله is completely valid.
+    pub fn is_nicname_valid(&self) -> bool {
+        let nick = self.params[0];
+        if nick.len() > 999 {
+            return false;
+        }
+        let mut chars = nick.chars();
+        match chars.next() {
+            Some(c) => {
+                if !c.is_alphabetic() | !matches!(c, '[' | ']' | '\\' | '`' | '_' | '^' | '{' | '|' | '}' | '-') {
+                    return false;
+                }
+            }
+            None => return false,
+        }
+        for c in chars {
+            if !c.is_alphanumeric() | !matches!(c, '[' | ']' | '\\' | '`' | '_' | '^' | '{' | '|' | '}') {
+                return false;
+            }
+        }
+        true
+    }
+    // for privmsg
+    pub fn is_channel(&self) -> bool {
+        self.params[0].starts_with(['#', '&', '+', '!'])
     }
 }
 

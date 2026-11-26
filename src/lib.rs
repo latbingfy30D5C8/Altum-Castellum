@@ -1,5 +1,6 @@
 // i like talking with myself
 // for tests, put tor\tor.exe into root
+// use rustfmt with max_width=200, e.g. cargo fmt -- --config max_width=120
 use socks::Socks5Stream;
 use std::{
     collections::HashMap,
@@ -29,6 +30,8 @@ pub struct ACClient {
 }
 
 pub struct ACServer {
+    servername: String, // example: someuniquename.castellum
+    date: String,
     listener: TcpListener,
     conns: ConnList,
     rooms: RoomList,

@@ -1,30 +1,21 @@
 use crate::*;
 
 use std::{
-    env, fs,
+    fs,
     io::{self, ErrorKind, prelude::*},
     net::TcpStream,
-    path::PathBuf,
     process::Command,
     time,
 };
 
 impl ACClient {
     // for anyone going to debug this bulky shit, patience be with you.
-    pub fn new(
-        irc_server_onion_addr: &str,
-        nickname: &str,
-        username: &str,
-        realname: &str,
-    ) -> Result<ACClient> {
-        let tor_subprcss = Command::new("tor/tor")
-            .args(["--ControlPort", "9051", "--CookieAuthentication", "1"])
-            .spawn()?;
+    pub fn new(irc_server_onion_addr: &str, nickname: &str, username: &str, realname: &str) -> Result<ACClient> {
+        let tor_subprcss = Command::new("tor/tor").args(["--ControlPort", "9051", "--CookieAuthentication", "1"]).spawn()?;
         let cookie_hex = read_cookie_file()?;
         let mut tor_control_stream = authenticate_tc_with_cookie(cookie_hex)?;
         let _ = wait_for_tor_bootstrap(&mut tor_control_stream);
-        let mut ac_server_stream =
-            socks::Socks5Stream::connect("127.0.0.1:9050", (irc_server_onion_addr, 6667))?;
+        let mut ac_server_stream = socks::Socks5Stream::connect("127.0.0.1:9050", (irc_server_onion_addr, 6667))?;
         connection_registration(nickname, &mut ac_server_stream, username, realname)?;
         Ok(ACClient {
             tor: tor_subprcss,
@@ -38,12 +29,7 @@ impl ACClient {
     }
 }
 
-fn connection_registration(
-    nickname: &str,
-    ac_server_stream: &mut Socks5Stream,
-    username: &str,
-    realname: &str,
-) -> Result<()> {
+fn connection_registration(nickname: &str, ac_server_stream: &mut Socks5Stream, username: &str, realname: &str) -> Result<()> {
     let nick_message = String::from("NICK") + " " + nickname + "\r\n";
     ac_server_stream.write_all(nick_message.as_bytes())?;
     let username_message = String::from("USER") + " " + username + " 0 * :" + realname + "\r\n";
@@ -51,11 +37,7 @@ fn connection_registration(
     let mut replies = String::new();
     ac_server_stream.read_to_string(&mut replies)?;
     if !replies.contains("001") {
-        return Err(io::Error::new(
-            ErrorKind::ConnectionRefused,
-            "i don't fucking know anything but server didn't replied with RPL_WELCOME.",
-        )
-        .into());
+        return Err(io::Error::new(ErrorKind::ConnectionRefused, "i don't fucking know anything but server didn't replied with RPL_WELCOME.").into());
     }
     // handle the fucking error replies
     Ok(())

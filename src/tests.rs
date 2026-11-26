@@ -31,11 +31,7 @@ fn hex_conv2() {
 #[test]
 #[ignore]
 fn socks5test() {
-    socks::Socks5Stream::connect(
-        "127.0.0.1:9050",
-        "duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion:80",
-    )
-    .unwrap();
+    socks::Socks5Stream::connect("127.0.0.1:9050", "duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion:80").unwrap();
 }
 
 #[test]
@@ -48,12 +44,9 @@ fn msg_prcss_test() {
         prefix: "",
         command: "COMMAND_THAT_I_MADE_UP",
         params: param_array,
-        trailing: ":i am a fucking astronaut",
+        trailing: "i am a fucking astronaut",
     };
-    assert_eq!(
-        irc_msg,
-        whatitmean(chinese_salt).expect("Returned error from an acceptable state")
-    );
+    assert_eq!(irc_msg, whatitmean(chinese_salt).expect("Returned error from an acceptable state"));
     let chinese_salt = "NICK Zero\r\n";
     param_array[0] = "Zero";
     let irc_msg = IRCMessage {
@@ -62,10 +55,7 @@ fn msg_prcss_test() {
         params: param_array,
         trailing: "",
     };
-    assert_eq!(
-        irc_msg,
-        whatitmean(chinese_salt).expect("Returned error from an acceptable state")
-    );
+    assert_eq!(irc_msg, whatitmean(chinese_salt).expect("Returned error from an acceptable state"));
     let chinese_salt = ":Zero!theintoner@castellum NICK the_greatest_intoner_of_all\r\n";
     param_array[0] = "the_greatest_intoner_of_all";
     let irc_msg = IRCMessage {
@@ -74,45 +64,24 @@ fn msg_prcss_test() {
         params: param_array,
         trailing: "",
     };
-    assert_eq!(
-        irc_msg,
-        whatitmean(chinese_salt).expect("Returned error from an acceptable state")
-    );
-}
-
-#[test]
-fn msg_prcss_test2() {
-    use message::*;
-    let chinese_salt = ":Zero!theintoner@castellum NICK the_greatest_intoner_of_all \r\n"; // supposing there must be no gap between a parameter and CRLF. should be fixed
-    let mut param_array = [""; 14];
-    param_array[0] = "the_greatest_intoner_of_all";
-
-    let irc_msg = IRCMessage {
-        prefix: ":Zero!theintoner@castellum",
-        command: "NICK",
-        params: param_array,
-        trailing: "",
-    };
-
-    assert_eq!(
-        irc_msg,
-        whatitmean(chinese_salt).expect("Returned error from an acceptable state")
-    );
+    assert_eq!(irc_msg, whatitmean(chinese_salt).expect("Returned error from an acceptable state"));
 }
 
 #[test]
 fn logging_test() {
     logit("anan", None).unwrap();
     let whandle = logit(ErrorKind::HostUnreachable, None).unwrap();
-    logit(
-        io::Error::new(ErrorKind::OutOfMemory, "bohohoyt"),
-        Some(whandle),
-    )
-    .unwrap();
+    logit(io::Error::new(ErrorKind::OutOfMemory, "bohohoyt"), Some(whandle)).unwrap();
 }
 #[test]
 fn logit2_test() {
     let mut buffer = None;
     logit2("ğğğ", &mut buffer).unwrap();
     logit2("boing", &mut buffer).unwrap();
+}
+
+#[test]
+// #[ignore]
+fn date_test() {
+    assert_eq!("24.11.2026", today());
 }

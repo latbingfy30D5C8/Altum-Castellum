@@ -2,6 +2,7 @@ use std::{
     fmt::Debug,
     fs::File,
     io::{self, BufWriter, Write},
+    time::{self, UNIX_EPOCH},
 };
 
 pub mod message;
@@ -26,10 +27,7 @@ pub fn u8_to_hex(byte: u8) -> String {
 
 // use the logit2, this sucks
 // How To Use: Give the message and if your first time give the handle None. Opens a new "log" file if never opened(handle = None). Takes the ownership of the writer and gives you back. You can drop handle to flush the logs manually.
-pub fn logit(
-    msg: impl Debug,
-    handle: Option<BufWriter<File>>,
-) -> Result<BufWriter<File>, io::Error> {
+pub fn logit(msg: impl Debug, handle: Option<BufWriter<File>>) -> Result<BufWriter<File>, io::Error> {
     if handle.is_none() {
         let fileus = File::options().append(true).create(true).open("log")?;
         let mut buffer = BufWriter::with_capacity(2173, fileus);
@@ -57,3 +55,39 @@ pub fn logit2(msg: impl Debug, handle: &mut Option<BufWriter<File>>) -> io::Resu
     }
 }
 // actually a trait version of logit can be more comfortable
+
+pub fn today() -> String {
+    let time: u64 = match time::SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(t) => t.as_secs(),
+        Err(_) => return String::from("ancient times"),
+    };
+    const YEAR_AS_SECS: u64 = 31556925; // taking a year as 365 days, 5 hours, 48 minutes and 45 secs. meaning 31.556.925 seconds
+    let year: u64 = 1970 + time / YEAR_AS_SECS;
+    let mut month: u64 = 1;
+    let mut days: u64 = time % YEAR_AS_SECS / 86400;
+    while days > 31 {
+        if matches!(month, 2 | 4 | 6 | 9 | 11) {
+            if month == 2 {
+                if year % 4 == 0 {
+                    if year % 100 == 0 {
+                        if year % 400 == 0 {
+                            days -= 29;
+                        } else {
+                            days -= 28;
+                        }
+                    } else {
+                        days -= 29;
+                    }
+                } else {
+                    days -= 28;
+                }
+            } else {
+                days -= 30;
+            }
+        } else {
+            days -= 31;
+        }
+        month += 1;
+    }
+    format!("{days}.{month}.{year}")
+}

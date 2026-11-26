@@ -4,5 +4,6 @@ meh
 - at least non error loggings can be done at a different thread.
 - logit() should add time
 - user mods
+- handle errors on io::write!() calls, especially on replies
 # notes:
-- multiple instances of ACClient may be found in the network, a name field for the server struct can considered later
+- is_nickname_valid() needs revision i think
